@@ -1,0 +1,1809 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>模組化關卡規則 v2.0 — 互動式 2D 生成器原型</title>
+  <style>
+    :root {
+      --bg: #14171f;
+      --panel: #1c202b;
+      --panel-2: #242938;
+      --border: #31384c;
+      --text: #e6ebf5;
+      --muted: #93a0b8;
+      --accent: #5eead4;
+      --accent-2: #60a5fa;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --ok: #4ade80;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: grid;
+      grid-template-columns: 320px 1fr 310px;
+      grid-template-rows: 52px 1fr;
+      overflow: hidden;
+    }
+    header {
+      grid-column: 1 / -1;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.4px;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(94, 234, 212, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(94, 234, 212, 0.35);
+      font-weight: 600;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    button:hover { border-color: var(--accent-2); background: #2b3245; }
+    button.primary {
+      background: linear-gradient(135deg, #0d9488, #2563eb);
+      border-color: transparent;
+      color: #fff;
+    }
+    button.primary:hover { filter: brightness(1.12); }
+    aside {
+      background: var(--panel);
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    aside.left { border-right: 1px solid var(--border); }
+    aside.right { border-left: 1px solid var(--border); }
+    .card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card h3 {
+      margin: 0;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    select, input[type="number"], input[type="text"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 13px;
+      width: 100%;
+    }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row > * { flex: 1; }
+    .toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+    main {
+      position: relative;
+      background: radial-gradient(circle at 50% 45%, #1d2230 0%, #12151c 100%);
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    canvas:active { cursor: grabbing; }
+    .canvas-hud {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      background: rgba(20, 23, 31, 0.86);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      pointer-events: none;
+    }
+    .legend {
+      position: absolute;
+      left: 14px;
+      top: 14px;
+      background: rgba(20, 23, 31, 0.86);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 11px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .legend-item { display: flex; align-items: center; gap: 5px; color: var(--text); }
+    .swatch { width: 11px; height: 11px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.25); }
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .metric {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+    }
+    .metric .k { font-size: 11px; color: var(--muted); }
+    .metric .v { font-size: 17px; font-weight: 700; margin-top: 2px; }
+    .check-list { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+    .check-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .pill-ok { color: var(--ok); font-weight: 700; }
+    .pill-warn { color: var(--warn); font-weight: 700; }
+    .pill-bad { color: var(--danger); font-weight: 700; }
+    .slot-inspector {
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .variant-btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .variant-btn {
+      text-align: left;
+      padding: 6px 8px;
+      font-size: 11px;
+      line-height: 1.35;
+    }
+    .variant-btn.active {
+      border-color: var(--accent);
+      background: rgba(94, 234, 212, 0.14);
+      color: #fff;
+    }
+    .hint { font-size: 11px; color: var(--muted); line-height: 1.45; }
+    .toast {
+      position: absolute;
+      right: 14px;
+      top: 14px;
+      background: rgba(16, 185, 129, 0.92);
+      color: #06281e;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: all 0.2s ease;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>模組化關卡生成系統</span>
+      <span class="badge">Ruleset v2.0</span>
+    </div>
+    <div class="header-actions">
+      <button class="primary" id="btnGenerate">重新生成（隨機）</button>
+      <button id="btnResetView">重設視角</button>
+      <button id="btnExport">匯出 JSON</button>
+    </div>
+  </header>
+
+  <aside class="left">
+    <div class="card">
+      <h3>規則 2：骨架與幾何變換</h3>
+      <label class="field">
+        主軸骨架模板
+        <select id="selSpine">
+          <option value="RANDOM">隨機骨架（4 選 1）</option>
+          <option value="Z_STEP">Z 型階梯（4 插槽・致敬原例圖）</option>
+          <option value="U_RETURN">U 型折返（4 插槽・起終同側捷徑）</option>
+          <option value="L_CHARGE">L 型長衝（4 插槽・長軸推進）</option>
+          <option value="DIAMOND_SPLIT">雙軌分岔（6 插槽・菱形合流）</option>
+        </select>
+      </label>
+      <div class="row">
+        <label class="field">
+          旋轉角度
+          <select id="selRot">
+            <option value="RANDOM">隨機</option>
+            <option value="0">0°</option>
+            <option value="90">90°</option>
+            <option value="180">180°</option>
+            <option value="270">270°</option>
+          </select>
+        </label>
+        <label class="field">
+          水平鏡像
+          <select id="selMirror">
+            <option value="RANDOM">隨機</option>
+            <option value="0">無鏡像</option>
+            <option value="1">鏡像翻轉</option>
+          </select>
+        </label>
+      </div>
+      <label class="field">
+        隨機種子（Seed）
+        <div class="row">
+          <input type="number" id="inpSeed" value="202612" />
+          <button id="btnApplySeed" style="flex:0 0 auto;">套用</button>
+        </div>
+      </label>
+    </div>
+
+    <div class="card">
+      <h3>規則 4：節奏預算與約束</h3>
+      <div class="row">
+        <label class="field">
+          最小總 Weight
+          <input type="number" id="inpMinW" value="7" min="4" max="18" />
+        </label>
+        <label class="field">
+          最大總 Weight
+          <input type="number" id="inpMaxW" value="10" min="4" max="18" />
+        </label>
+      </div>
+      <div class="row">
+        <label class="field">
+          最小支線數
+          <input type="number" id="inpMinB" value="1" min="0" max="10" />
+        </label>
+        <label class="field">
+          最大支線數
+          <input type="number" id="inpMaxB" value="4" min="0" max="10" />
+        </label>
+      </div>
+      <label class="toggle">
+        <span>反重複約束（禁連續重廳/純廊）</span>
+        <input type="checkbox" id="chkAntiRepeat" checked />
+      </label>
+      <label class="toggle">
+        <span>首尾節奏保護（起點緩衝/終點前廳）</span>
+        <input type="checkbox" id="chkPacingGuard" checked />
+      </label>
+      <div class="hint">註：切換至 6 插槽「雙軌分岔」時，建議 Weight 預算自動等比放大（系統會自動適配）。</div>
+    </div>
+
+    <div class="card">
+      <h3>圖層與除錯顯示</h3>
+      <label class="toggle">
+        <span>3×3 細格與 1U 網格</span>
+        <input type="checkbox" id="chkSubGrid" checked />
+      </label>
+      <label class="toggle">
+        <span>5U×5U 專屬安全框（規則 3）</span>
+        <input type="checkbox" id="chkSafeBox" checked />
+      </label>
+      <label class="toggle">
+        <span>接口・封口牆・跨區環路標記</span>
+        <input type="checkbox" id="chkPorts" checked />
+      </label>
+      <label class="toggle">
+        <span>BFS 最短主線路徑（規則 5）</span>
+        <input type="checkbox" id="chkBfs" checked />
+      </label>
+      <label class="toggle">
+        <span>死路高價值 POI 標記</span>
+        <input type="checkbox" id="chkPoi" checked />
+      </label>
+    </div>
+  </aside>
+
+  <main>
+    <canvas id="canvas"></canvas>
+    <div class="legend">
+      <div class="legend-item"><span class="swatch" style="background:#b388eb"></span>L 起終點 (3×3U)</div>
+      <div class="legend-item"><span class="swatch" style="background:#38b673"></span>M 翡翠戰廳 (2×2U)</div>
+      <div class="legend-item"><span class="swatch" style="background:#4a8bd1"></span>M 藍樞紐廳 (2×2U)</div>
+      <div class="legend-item"><span class="swatch" style="background:#56c596"></span>R 長條廳 (2×1U)</div>
+      <div class="legend-item"><span class="swatch" style="background:#9fd8be"></span>S 廊道/秘室 (1×1U)</div>
+      <div class="legend-item"><span class="swatch" style="background:#fbbf24"></span>跨區環路</div>
+      <div class="legend-item"><span class="swatch" style="background:#f87171"></span>自動封口牆</div>
+      <div class="legend-item"><span class="swatch" style="background:#fde047;border-color:#713f12;transform:rotate(45deg) scale(0.82)"></span>死路 POI</div>
+    </div>
+    <div class="canvas-hud">
+      <span>滾輪縮放・拖曳平移・<strong>點擊任一 5U 區塊可即時抽換變體</strong></span>
+      <span id="hudTransform"></span>
+    </div>
+    <div class="toast" id="toast">已複製 JSON 到剪貼簿並觸發下載</div>
+  </main>
+
+  <aside class="right">
+    <div class="card">
+      <h3>規則 5：自動化驗收報告</h3>
+      <div class="metric-grid">
+        <div class="metric">
+          <div class="k">總 Weight / 預算</div>
+          <div class="v" id="metWeight">-</div>
+        </div>
+        <div class="metric">
+          <div class="k">BFS 主線步數</div>
+          <div class="v" id="metBfs">-</div>
+        </div>
+        <div class="metric">
+          <div class="k">跨區塊環路數</div>
+          <div class="v" id="metLoops">-</div>
+        </div>
+        <div class="metric">
+          <div class="k">死路 POI / 封口</div>
+          <div class="v" id="metPoiCap">-</div>
+        </div>
+      </div>
+      <div class="check-list" id="checkList"></div>
+    </div>
+
+    <div class="card">
+      <h3>區塊檢視與熱替換 <span id="slotBadge" style="color:var(--accent)">未選取</span></h3>
+      <div class="slot-inspector" id="slotInspector">
+        <div class="hint">點擊畫布中的任一 5U×5U 插槽區塊，即可查看其規格並即時替換同池其他變體，觀察跨區環路與封口牆的變化。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>組合規模統計</h3>
+      <div class="hint" id="comboStats">計算中...</div>
+    </div>
+  </aside>
+
+<script>
+// ============================================================================
+// 模組化關卡規則體系 v2.0 — 核心資料模型與生成引擎
+// 所有座標皆為整數 1U（1U = 3×3 細格），區塊安全框固定為 5U × 5U（x,y ∈ 0..4）
+// ============================================================================
+
+const DIRS = {
+  N: { dx: 0, dy: -1, opp: 'S', cw: 'E' },
+  E: { dx: 1, dy: 0,  opp: 'W', cw: 'S' },
+  S: { dx: 0, dy: 1,  opp: 'N', cw: 'W' },
+  W: { dx: -1, dy: 0, opp: 'E', cw: 'N' }
+};
+
+function rotateDir(dir, steps) {
+  let d = dir;
+  const s = ((steps % 4) + 4) % 4;
+  for (let i = 0; i < s; i++) d = DIRS[d].cw;
+  return d;
+}
+
+function mirrorDirX(dir) {
+  if (dir === 'E') return 'W';
+  if (dir === 'W') return 'E';
+  return dir;
+}
+
+// ----------------------------------------------------------------------------
+// 20 個標準化區塊 Prefab（與文件 docs/asset_and_chunk_blueprint.md、Unity/Python 100% 同步）
+// ----------------------------------------------------------------------------
+const CHUNK_LIBRARY = [
+  // ==================== POOL 1: STRAIGHT (N(2,0) <-> S(2,4)) ====================
+  {
+    id: 'STR-01', name: '迷宮緩衝廊', pool: 'STRAIGHT', weight: 1, branch: 2, tag: 'Pacing',
+    rooms: [
+      { id: 'r0', type: 'S', theme: 'mint', x: 2, y: 0, w: 1, h: 1 },
+      { id: 'r1', type: 'R', theme: 'teal', x: 1, y: 1, w: 2, h: 1 },
+      { id: 'r2', type: 'S', theme: 'mint', x: 0, y: 1, w: 1, h: 1 },
+      { id: 'r3', type: 'S', theme: 'mint', x: 3, y: 1, w: 1, h: 1 },
+      { id: 'r4', type: 'S', theme: 'mint', x: 3, y: 2, w: 1, h: 1 },
+      { id: 'r5', type: 'S', theme: 'mint', x: 2, y: 2, w: 1, h: 1 },
+      { id: 'r6', type: 'R', theme: 'teal', x: 2, y: 3, w: 1, h: 2 }
+    ],
+    links: [
+      [[2,0],[2,1]], [[1,1],[0,1]], [[2,1],[3,1]], [[3,1],[3,2]], [[2,1],[2,2]], [[2,2],[2,3]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 2, y: 4, dir: 'S', kind: 'primary' },
+      { x: 0, y: 1, dir: 'W', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'STR-02', name: '翡翠單廳・側翼迴廊', pool: 'STRAIGHT', weight: 2, branch: 1, tag: 'Combat',
+    rooms: [
+      { id: 'r0', type: 'S', theme: 'mint', x: 2, y: 0, w: 1, h: 1 },
+      { id: 'r1', type: 'M', theme: 'emerald', x: 1, y: 1, w: 2, h: 2 },
+      { id: 'r2', type: 'R', theme: 'teal', x: 1, y: 3, w: 2, h: 1 },
+      { id: 'r3', type: 'S', theme: 'mint', x: 2, y: 4, w: 1, h: 1 },
+      { id: 'r4', type: 'S', theme: 'mint', x: 0, y: 2, w: 1, h: 1 },
+      { id: 'r5', type: 'S', theme: 'mint', x: 3, y: 1, w: 1, h: 1 },
+      { id: 'r6', type: 'S', theme: 'mint', x: 4, y: 1, w: 1, h: 1 },
+      { id: 'r7', type: 'S', theme: 'mint', x: 1, y: 4, w: 1, h: 1 }
+    ],
+    links: [
+      [[2,0],[2,1]], [[2,2],[2,3]], [[2,3],[2,4]], [[1,2],[0,2]], [[2,1],[3,1]], [[3,1],[4,1]], [[1,3],[1,4]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 2, y: 4, dir: 'S', kind: 'primary' },
+      { x: 4, y: 1, dir: 'E', kind: 'optional' },
+      { x: 1, y: 4, dir: 'S', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'STR-03', name: '藍廳雙翼繞行場', pool: 'STRAIGHT', weight: 2, branch: 0, tag: 'Flank',
+    rooms: [
+      { id: 'r0', type: 'S', theme: 'mint', x: 2, y: 0, w: 1, h: 1 },
+      { id: 'r1', type: 'S', theme: 'mint', x: 3, y: 0, w: 1, h: 1 },
+      { id: 'r2', type: 'M', theme: 'blue', x: 1, y: 1, w: 2, h: 2 },
+      { id: 'r3', type: 'R', theme: 'teal', x: 3, y: 1, w: 1, h: 2 },
+      { id: 'r4', type: 'S', theme: 'mint', x: 2, y: 3, w: 1, h: 1 },
+      { id: 'r5', type: 'S', theme: 'mint', x: 3, y: 3, w: 1, h: 1 },
+      { id: 'r6', type: 'S', theme: 'mint', x: 2, y: 4, w: 1, h: 1 },
+      { id: 'r7', type: 'S', theme: 'mint', x: 3, y: 4, w: 1, h: 1 },
+      { id: 'r8', type: 'S', theme: 'mint', x: 0, y: 1, w: 1, h: 1 }
+    ],
+    links: [
+      [[2,0],[2,1]], [[2,0],[3,0]], [[3,0],[3,1]], [[3,2],[3,3]], [[3,3],[2,3]],
+      [[2,2],[2,3]], [[2,3],[2,4]], [[3,3],[3,4]], [[1,1],[0,1]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 2, y: 4, dir: 'S', kind: 'primary' },
+      { x: 3, y: 0, dir: 'N', kind: 'optional' },
+      { x: 3, y: 4, dir: 'S', kind: 'optional' },
+      { x: 0, y: 1, dir: 'W', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'STR-04', name: '雙重主廳縱貫', pool: 'STRAIGHT', weight: 3, branch: 1, tag: 'Combat',
+    rooms: [
+      { id: 'r0', type: 'M', theme: 'emerald', x: 1, y: 0, w: 2, h: 2 },
+      { id: 'r1', type: 'M', theme: 'blue', x: 1, y: 2, w: 2, h: 2 },
+      { id: 'r2', type: 'S', theme: 'mint', x: 2, y: 4, w: 1, h: 1 },
+      { id: 'r3', type: 'S', theme: 'mint', x: 3, y: 1, w: 1, h: 1 },
+      { id: 'r4', type: 'R', theme: 'teal', x: 3, y: 2, w: 1, h: 2 },
+      { id: 'r5', type: 'S', theme: 'mint', x: 4, y: 3, w: 1, h: 1 },
+      { id: 'r6', type: 'S', theme: 'mint', x: 0, y: 3, w: 1, h: 1 }
+    ],
+    links: [
+      [[2,1],[2,2]], [[2,3],[2,4]], [[2,1],[3,1]], [[3,1],[3,2]], [[3,3],[2,3]], [[3,3],[4,3]], [[1,3],[0,3]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 2, y: 4, dir: 'S', kind: 'primary' },
+      { x: 1, y: 0, dir: 'N', kind: 'optional' },
+      { x: 4, y: 3, dir: 'E', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'STR-05', name: '錯位折線長廊陣', pool: 'STRAIGHT', weight: 1, branch: 1, tag: 'Pacing',
+    rooms: [
+      { id: 'r0', type: 'R', theme: 'teal', x: 1, y: 0, w: 2, h: 1 },
+      { id: 'r1', type: 'R', theme: 'teal', x: 1, y: 1, w: 1, h: 2 },
+      { id: 'r2', type: 'R', theme: 'teal', x: 2, y: 2, w: 2, h: 1 },
+      { id: 'r3', type: 'S', theme: 'mint', x: 3, y: 3, w: 1, h: 1 },
+      { id: 'r4', type: 'R', theme: 'teal', x: 2, y: 4, w: 2, h: 1 },
+      { id: 'r5', type: 'S', theme: 'mint', x: 3, y: 1, w: 1, h: 1 },
+      { id: 'r6', type: 'R', theme: 'teal', x: 1, y: 3, w: 1, h: 2 }
+    ],
+    links: [
+      [[1,0],[1,1]], [[1,2],[2,2]], [[3,2],[3,3]], [[3,3],[3,4]], [[3,2],[3,1]], [[1,2],[1,3]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 2, y: 4, dir: 'S', kind: 'primary' },
+      { x: 1, y: 0, dir: 'N', kind: 'optional' },
+      { x: 1, y: 4, dir: 'S', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'STR-06', name: '雙廊堡壘大廳', pool: 'STRAIGHT', weight: 3, branch: 2, tag: 'Flank',
+    rooms: [
+      { id: 'r0', type: 'R', theme: 'teal', x: 1, y: 0, w: 2, h: 1 },
+      { id: 'r1', type: 'M', theme: 'blue', x: 2, y: 1, w: 2, h: 2 },
+      { id: 'r2', type: 'S', theme: 'mint', x: 1, y: 1, w: 1, h: 1 },
+      { id: 'r3', type: 'S', theme: 'mint', x: 0, y: 1, w: 1, h: 1 },
+      { id: 'r4', type: 'S', theme: 'mint', x: 0, y: 0, w: 1, h: 1 },
+      { id: 'r5', type: 'R', theme: 'teal', x: 0, y: 2, w: 1, h: 2 },
+      { id: 'r6', type: 'R', theme: 'teal', x: 1, y: 3, w: 2, h: 1 },
+      { id: 'r7', type: 'S', theme: 'mint', x: 2, y: 4, w: 1, h: 1 },
+      { id: 'r8', type: 'S', theme: 'mint', x: 1, y: 4, w: 1, h: 1 },
+      { id: 'r9', type: 'S', theme: 'mint', x: 4, y: 2, w: 1, h: 1 }
+    ],
+    links: [
+      [[2,0],[2,1]], [[1,0],[1,1]], [[1,1],[0,1]], [[0,1],[0,0]], [[0,1],[0,2]],
+      [[0,3],[1,3]], [[2,2],[2,3]], [[2,3],[2,4]], [[1,3],[1,4]], [[3,2],[4,2]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 2, y: 4, dir: 'S', kind: 'primary' },
+      { x: 1, y: 0, dir: 'N', kind: 'optional' },
+      { x: 1, y: 4, dir: 'S', kind: 'optional' },
+      { x: 0, y: 3, dir: 'W', kind: 'optional' }
+    ]
+  },
+
+  // ==================== POOL 2: CORNER (N(2,0) <-> W(0,2)) ====================
+  {
+    id: 'CRN-01', name: '折角緩衝廊', pool: 'CORNER', weight: 1, branch: 1, tag: 'Pacing',
+    rooms: [
+      { id: 'r0', type: 'R', theme: 'teal', x: 2, y: 0, w: 1, h: 2 },
+      { id: 'r1', type: 'S', theme: 'mint', x: 2, y: 2, w: 1, h: 1 },
+      { id: 'r2', type: 'R', theme: 'teal', x: 0, y: 2, w: 2, h: 1 },
+      { id: 'r3', type: 'R', theme: 'teal', x: 3, y: 1, w: 1, h: 2 },
+      { id: 'r4', type: 'S', theme: 'mint', x: 1, y: 0, w: 1, h: 1 },
+      { id: 'r5', type: 'S', theme: 'mint', x: 0, y: 3, w: 1, h: 1 }
+    ],
+    links: [
+      [[2,1],[2,2]], [[2,2],[1,2]], [[2,2],[3,2]], [[2,0],[1,0]], [[0,2],[0,3]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 1, y: 0, dir: 'N', kind: 'optional' },
+      { x: 0, y: 3, dir: 'W', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'CRN-02', name: '翡翠轉角主室', pool: 'CORNER', weight: 2, branch: 1, tag: 'Combat',
+    rooms: [
+      { id: 'r0', type: 'S', theme: 'mint', x: 2, y: 0, w: 1, h: 1 },
+      { id: 'r1', type: 'S', theme: 'mint', x: 3, y: 0, w: 1, h: 1 },
+      { id: 'r2', type: 'M', theme: 'emerald', x: 2, y: 1, w: 2, h: 2 },
+      { id: 'r3', type: 'R', theme: 'teal', x: 0, y: 2, w: 2, h: 1 },
+      { id: 'r4', type: 'R', theme: 'teal', x: 1, y: 3, w: 1, h: 2 },
+      { id: 'r5', type: 'S', theme: 'mint', x: 0, y: 3, w: 1, h: 1 }
+    ],
+    links: [
+      [[2,0],[2,1]], [[3,0],[3,1]], [[2,2],[1,2]], [[1,2],[1,3]], [[1,3],[0,3]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 3, y: 0, dir: 'N', kind: 'optional' },
+      { x: 0, y: 3, dir: 'W', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'CRN-03', name: '雙翡翠縱深轉角', pool: 'CORNER', weight: 3, branch: 1, tag: 'Combat',
+    rooms: [
+      { id: 'r0', type: 'S', theme: 'mint', x: 2, y: 0, w: 1, h: 1 },
+      { id: 'r1', type: 'M', theme: 'emerald', x: 2, y: 1, w: 2, h: 2 },
+      { id: 'r2', type: 'M', theme: 'emerald', x: 2, y: 3, w: 2, h: 2 },
+      { id: 'r3', type: 'R', theme: 'teal', x: 0, y: 2, w: 2, h: 1 },
+      { id: 'r4', type: 'S', theme: 'mint', x: 1, y: 3, w: 1, h: 1 },
+      { id: 'r5', type: 'S', theme: 'mint', x: 0, y: 3, w: 1, h: 1 },
+      { id: 'r6', type: 'S', theme: 'mint', x: 4, y: 4, w: 1, h: 1 }
+    ],
+    links: [
+      [[2,0],[2,1]], [[2,2],[1,2]], [[2,2],[2,3]], [[1,2],[1,3]], [[1,3],[2,3]], [[1,3],[0,3]], [[3,4],[4,4]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 0, y: 3, dir: 'W', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'CRN-04', name: '藍樞紐・雙線拐彎', pool: 'CORNER', weight: 2, branch: 0, tag: 'Flank',
+    rooms: [
+      { id: 'r0', type: 'M', theme: 'blue', x: 1, y: 1, w: 2, h: 2 },
+      { id: 'r1', type: 'S', theme: 'mint', x: 2, y: 0, w: 1, h: 1 },
+      { id: 'r2', type: 'S', theme: 'mint', x: 1, y: 0, w: 1, h: 1 },
+      { id: 'r3', type: 'S', theme: 'mint', x: 0, y: 0, w: 1, h: 1 },
+      { id: 'r4', type: 'S', theme: 'mint', x: 0, y: 1, w: 1, h: 1 },
+      { id: 'r5', type: 'S', theme: 'mint', x: 0, y: 2, w: 1, h: 1 },
+      { id: 'r6', type: 'R', theme: 'teal', x: 0, y: 3, w: 2, h: 1 }
+    ],
+    links: [
+      [[2,0],[2,1]], [[2,0],[1,0]], [[1,0],[0,0]], [[0,0],[0,1]], [[0,1],[0,2]], [[1,2],[0,2]], [[1,2],[1,3]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 1, y: 0, dir: 'N', kind: 'optional' },
+      { x: 0, y: 1, dir: 'W', kind: 'optional' },
+      { x: 0, y: 3, dir: 'W', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'CRN-05', name: '雙藍前廳大拐彎', pool: 'CORNER', weight: 3, branch: 1, tag: 'Combat',
+    rooms: [
+      { id: 'r0', type: 'M', theme: 'blue', x: 1, y: 0, w: 2, h: 2 },
+      { id: 'r1', type: 'M', theme: 'blue', x: 1, y: 2, w: 2, h: 2 },
+      { id: 'r2', type: 'S', theme: 'mint', x: 0, y: 2, w: 1, h: 1 },
+      { id: 'r3', type: 'S', theme: 'mint', x: 0, y: 1, w: 1, h: 1 },
+      { id: 'r4', type: 'S', theme: 'mint', x: 0, y: 3, w: 1, h: 1 },
+      { id: 'r5', type: 'R', theme: 'teal', x: 3, y: 1, w: 1, h: 2 }
+    ],
+    links: [
+      [[1,1],[1,2]], [[2,1],[2,2]], [[1,2],[0,2]], [[1,1],[0,1]], [[1,3],[0,3]], [[2,1],[3,1]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 1, y: 0, dir: 'N', kind: 'optional' },
+      { x: 0, y: 1, dir: 'W', kind: 'optional' },
+      { x: 0, y: 3, dir: 'W', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'CRN-06', name: '內外雙環拐角陣', pool: 'CORNER', weight: 2, branch: 2, tag: 'Flank',
+    rooms: [
+      { id: 'r0', type: 'R', theme: 'teal', x: 2, y: 0, w: 1, h: 2 },
+      { id: 'r1', type: 'R', theme: 'teal', x: 3, y: 1, w: 2, h: 1 },
+      { id: 'r2', type: 'R', theme: 'teal', x: 2, y: 2, w: 2, h: 1 },
+      { id: 'r3', type: 'R', theme: 'teal', x: 2, y: 3, w: 2, h: 1 },
+      { id: 'r4', type: 'R', theme: 'teal', x: 0, y: 3, w: 2, h: 1 },
+      { id: 'r5', type: 'S', theme: 'mint', x: 1, y: 2, w: 1, h: 1 },
+      { id: 'r6', type: 'S', theme: 'mint', x: 0, y: 2, w: 1, h: 1 },
+      { id: 'r7', type: 'S', theme: 'mint', x: 1, y: 1, w: 1, h: 1 }
+    ],
+    links: [
+      [[2,1],[2,2]], [[2,1],[3,1]], [[3,2],[3,3]], [[2,3],[1,3]], [[1,3],[1,2]],
+      [[2,2],[1,2]], [[1,2],[0,2]], [[1,2],[1,1]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 0, y: 3, dir: 'W', kind: 'optional' }
+    ]
+  },
+
+  // ==================== POOL 3: SPLIT (N(2,0) -> W(0,2) & E(4,2)) ====================
+  {
+    id: 'SPL-01', name: '三叉分流廊', pool: 'SPLIT', weight: 1, branch: 1, tag: 'Pacing',
+    rooms: [
+      { id: 'r0', type: 'R', theme: 'teal', x: 2, y: 0, w: 1, h: 2 },
+      { id: 'r1', type: 'S', theme: 'mint', x: 2, y: 2, w: 1, h: 1 },
+      { id: 'r2', type: 'R', theme: 'teal', x: 0, y: 2, w: 2, h: 1 },
+      { id: 'r3', type: 'R', theme: 'teal', x: 3, y: 2, w: 2, h: 1 },
+      { id: 'r4', type: 'S', theme: 'mint', x: 2, y: 3, w: 1, h: 1 },
+      { id: 'r5', type: 'S', theme: 'mint', x: 0, y: 3, w: 1, h: 1 },
+      { id: 'r6', type: 'S', theme: 'mint', x: 4, y: 3, w: 1, h: 1 }
+    ],
+    links: [
+      [[2,1],[2,2]], [[2,2],[1,2]], [[2,2],[3,2]], [[2,2],[2,3]], [[0,2],[0,3]], [[4,2],[4,3]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 4, y: 2, dir: 'E', kind: 'primary' },
+      { x: 0, y: 3, dir: 'W', kind: 'optional' },
+      { x: 4, y: 3, dir: 'E', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'SPL-02', name: '翡翠中樞分岔廳', pool: 'SPLIT', weight: 2, branch: 0, tag: 'Combat',
+    rooms: [
+      { id: 'r0', type: 'S', theme: 'mint', x: 2, y: 0, w: 1, h: 1 },
+      { id: 'r1', type: 'M', theme: 'emerald', x: 1, y: 1, w: 2, h: 2 },
+      { id: 'r2', type: 'S', theme: 'mint', x: 0, y: 2, w: 1, h: 1 },
+      { id: 'r3', type: 'R', theme: 'teal', x: 3, y: 2, w: 2, h: 1 },
+      { id: 'r4', type: 'S', theme: 'mint', x: 0, y: 1, w: 1, h: 1 },
+      { id: 'r5', type: 'R', theme: 'teal', x: 3, y: 1, w: 2, h: 1 }
+    ],
+    links: [
+      [[2,0],[2,1]], [[1,2],[0,2]], [[2,2],[3,2]], [[1,1],[0,1]], [[2,1],[3,1]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 4, y: 2, dir: 'E', kind: 'primary' },
+      { x: 0, y: 1, dir: 'W', kind: 'optional' },
+      { x: 4, y: 1, dir: 'E', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'SPL-03', name: '雙翼環繞分流室', pool: 'SPLIT', weight: 2, branch: 1, tag: 'Flank',
+    rooms: [
+      { id: 'r0', type: 'S', theme: 'mint', x: 2, y: 0, w: 1, h: 1 },
+      { id: 'r1', type: 'M', theme: 'blue', x: 2, y: 1, w: 2, h: 2 },
+      { id: 'r2', type: 'S', theme: 'mint', x: 4, y: 2, w: 1, h: 1 },
+      { id: 'r3', type: 'R', theme: 'teal', x: 0, y: 2, w: 2, h: 1 },
+      { id: 'r4', type: 'R', theme: 'teal', x: 1, y: 0, w: 1, h: 2 },
+      { id: 'r5', type: 'R', theme: 'teal', x: 2, y: 3, w: 2, h: 1 },
+      { id: 'r6', type: 'S', theme: 'mint', x: 0, y: 3, w: 1, h: 1 },
+      { id: 'r7', type: 'S', theme: 'mint', x: 4, y: 3, w: 1, h: 1 }
+    ],
+    links: [
+      [[2,0],[2,1]], [[2,0],[1,0]], [[1,1],[1,2]], [[2,2],[1,2]], [[3,2],[4,2]],
+      [[2,2],[2,3]], [[0,2],[0,3]], [[4,2],[4,3]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 4, y: 2, dir: 'E', kind: 'primary' },
+      { x: 0, y: 3, dir: 'W', kind: 'optional' },
+      { x: 4, y: 3, dir: 'E', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'SPL-04', name: '雙廳宏大分流廣場', pool: 'SPLIT', weight: 3, branch: 1, tag: 'Combat',
+    rooms: [
+      { id: 'r0', type: 'M', theme: 'blue', x: 1, y: 0, w: 2, h: 2 },
+      { id: 'r1', type: 'M', theme: 'emerald', x: 1, y: 2, w: 2, h: 2 },
+      { id: 'r2', type: 'S', theme: 'mint', x: 0, y: 2, w: 1, h: 1 },
+      { id: 'r3', type: 'R', theme: 'teal', x: 3, y: 2, w: 2, h: 1 },
+      { id: 'r4', type: 'S', theme: 'mint', x: 0, y: 1, w: 1, h: 1 },
+      { id: 'r5', type: 'R', theme: 'teal', x: 3, y: 1, w: 2, h: 1 },
+      { id: 'r6', type: 'S', theme: 'mint', x: 2, y: 4, w: 1, h: 1 }
+    ],
+    links: [
+      [[2,1],[2,2]], [[1,2],[0,2]], [[2,2],[3,2]], [[1,1],[0,1]], [[2,1],[3,1]], [[2,3],[2,4]]
+    ],
+    ports: [
+      { x: 2, y: 0, dir: 'N', kind: 'primary' },
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 4, y: 2, dir: 'E', kind: 'primary' },
+      { x: 0, y: 1, dir: 'W', kind: 'optional' },
+      { x: 4, y: 1, dir: 'E', kind: 'optional' }
+    ]
+  },
+
+  // ==================== POOL 4: MERGE (W(0,2) & E(4,2) -> S(2,4)) ====================
+  {
+    id: 'MRG-01', name: '匯流審判廳', pool: 'MERGE', weight: 2, branch: 0, tag: 'Combat',
+    rooms: [
+      { id: 'r0', type: 'S', theme: 'mint', x: 0, y: 2, w: 1, h: 1 },
+      { id: 'r1', type: 'M', theme: 'emerald', x: 1, y: 2, w: 2, h: 2 },
+      { id: 'r2', type: 'R', theme: 'teal', x: 3, y: 2, w: 2, h: 1 },
+      { id: 'r3', type: 'S', theme: 'mint', x: 2, y: 4, w: 1, h: 1 },
+      { id: 'r4', type: 'R', theme: 'teal', x: 0, y: 1, w: 2, h: 1 },
+      { id: 'r5', type: 'R', theme: 'teal', x: 3, y: 1, w: 2, h: 1 }
+    ],
+    links: [
+      [[0,2],[1,2]], [[2,2],[3,2]], [[2,3],[2,4]], [[1,1],[1,2]], [[3,1],[3,2]]
+    ],
+    ports: [
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 4, y: 2, dir: 'E', kind: 'primary' },
+      { x: 2, y: 4, dir: 'S', kind: 'primary' },
+      { x: 0, y: 1, dir: 'W', kind: 'optional' },
+      { x: 4, y: 1, dir: 'E', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'MRG-02', name: '雙軌前哨交會廊', pool: 'MERGE', weight: 1, branch: 1, tag: 'Pacing',
+    rooms: [
+      { id: 'r0', type: 'R', theme: 'teal', x: 0, y: 2, w: 2, h: 1 },
+      { id: 'r1', type: 'S', theme: 'mint', x: 2, y: 2, w: 1, h: 1 },
+      { id: 'r2', type: 'R', theme: 'teal', x: 3, y: 2, w: 2, h: 1 },
+      { id: 'r3', type: 'R', theme: 'teal', x: 2, y: 3, w: 1, h: 2 },
+      { id: 'r4', type: 'S', theme: 'mint', x: 2, y: 1, w: 1, h: 1 },
+      { id: 'r5', type: 'S', theme: 'mint', x: 0, y: 1, w: 1, h: 1 },
+      { id: 'r6', type: 'S', theme: 'mint', x: 4, y: 1, w: 1, h: 1 }
+    ],
+    links: [
+      [[1,2],[2,2]], [[2,2],[3,2]], [[2,2],[2,3]], [[2,2],[2,1]], [[0,2],[0,1]], [[4,2],[4,1]]
+    ],
+    ports: [
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 4, y: 2, dir: 'E', kind: 'primary' },
+      { x: 2, y: 4, dir: 'S', kind: 'primary' },
+      { x: 0, y: 1, dir: 'W', kind: 'optional' },
+      { x: 4, y: 1, dir: 'E', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'MRG-03', name: '藍廳包夾合流區', pool: 'MERGE', weight: 2, branch: 1, tag: 'Flank',
+    rooms: [
+      { id: 'r0', type: 'R', theme: 'teal', x: 0, y: 2, w: 2, h: 1 },
+      { id: 'r1', type: 'M', theme: 'blue', x: 2, y: 2, w: 2, h: 2 },
+      { id: 'r2', type: 'S', theme: 'mint', x: 4, y: 2, w: 1, h: 1 },
+      { id: 'r3', type: 'S', theme: 'mint', x: 2, y: 4, w: 1, h: 1 },
+      { id: 'r4', type: 'R', theme: 'teal', x: 1, y: 3, w: 1, h: 2 },
+      { id: 'r5', type: 'R', theme: 'teal', x: 0, y: 1, w: 2, h: 1 },
+      { id: 'r6', type: 'R', theme: 'teal', x: 2, y: 1, w: 2, h: 1 },
+      { id: 'r7', type: 'S', theme: 'mint', x: 4, y: 1, w: 1, h: 1 }
+    ],
+    links: [
+      [[1,2],[2,2]], [[3,2],[4,2]], [[2,3],[2,4]], [[1,2],[1,3]],
+      [[1,2],[1,1]], [[1,1],[2,1]], [[3,1],[4,1]], [[4,1],[4,2]]
+    ],
+    ports: [
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 4, y: 2, dir: 'E', kind: 'primary' },
+      { x: 2, y: 4, dir: 'S', kind: 'primary' },
+      { x: 0, y: 1, dir: 'W', kind: 'optional' },
+      { x: 4, y: 1, dir: 'E', kind: 'optional' }
+    ]
+  },
+  {
+    id: 'MRG-04', name: '雙大廳決戰前庭', pool: 'MERGE', weight: 3, branch: 1, tag: 'Combat',
+    rooms: [
+      { id: 'r0', type: 'M', theme: 'blue', x: 1, y: 1, w: 2, h: 2 },
+      { id: 'r1', type: 'M', theme: 'emerald', x: 1, y: 3, w: 2, h: 2 },
+      { id: 'r2', type: 'S', theme: 'mint', x: 0, y: 2, w: 1, h: 1 },
+      { id: 'r3', type: 'R', theme: 'teal', x: 3, y: 2, w: 2, h: 1 },
+      { id: 'r4', type: 'S', theme: 'mint', x: 0, y: 3, w: 1, h: 1 },
+      { id: 'r5', type: 'R', theme: 'teal', x: 3, y: 3, w: 2, h: 1 },
+      { id: 'r6', type: 'S', theme: 'mint', x: 2, y: 0, w: 1, h: 1 }
+    ],
+    links: [
+      [[2,2],[2,3]], [[0,2],[1,2]], [[2,2],[3,2]], [[0,3],[1,3]], [[2,3],[3,3]], [[2,1],[2,0]]
+    ],
+    ports: [
+      { x: 0, y: 2, dir: 'W', kind: 'primary' },
+      { x: 4, y: 2, dir: 'E', kind: 'primary' },
+      { x: 2, y: 4, dir: 'S', kind: 'primary' },
+      { x: 0, y: 3, dir: 'W', kind: 'optional' },
+      { x: 4, y: 3, dir: 'E', kind: 'optional' }
+    ]
+  }
+];
+
+// ----------------------------------------------------------------------------
+// 4 大主軸骨架定義（單位：Slot 座標，每 Slot = 5U × 5U）
+// ----------------------------------------------------------------------------
+const SPINES = {
+  Z_STEP: {
+    id: 'Z_STEP',
+    name: 'Z 型階梯（致敬原例圖）',
+    start: { sx: 2, sy: 0, attachDir: 'N' },
+    end:   { sx: 0, sy: 1, attachDir: 'S' },
+    slots: [
+      { id: 'S1', label: '起始區', sx: 2, sy: 0, pool: 'STRAIGHT', rot: 0, role: 'first' },
+      { id: 'S2', label: '前段轉折', sx: 2, sy: 1, pool: 'CORNER',   rot: 0, role: 'mid' },
+      { id: 'S3', label: '中段核心', sx: 1, sy: 1, pool: 'STRAIGHT', rot: 1, role: 'mid' },
+      { id: 'S4', label: '終點前廳', sx: 0, sy: 1, pool: 'CORNER',   rot: 2, role: 'last' }
+    ]
+  },
+  U_RETURN: {
+    id: 'U_RETURN',
+    name: 'U 型折返（起終同側捷徑）',
+    start: { sx: 0, sy: 0, attachDir: 'N' },
+    end:   { sx: 1, sy: 0, attachDir: 'N' },
+    slots: [
+      { id: 'S1', label: '出發側翼', sx: 0, sy: 0, pool: 'STRAIGHT', rot: 0, role: 'first' },
+      { id: 'S2', label: '左下拐點', sx: 0, sy: 1, pool: 'CORNER',   rot: 1, role: 'mid' },
+      { id: 'S3', label: '右下折返', sx: 1, sy: 1, pool: 'CORNER',   rot: 0, role: 'mid' },
+      { id: 'S4', label: '歸途前廳', sx: 1, sy: 0, pool: 'STRAIGHT', rot: 2, role: 'last' }
+    ]
+  },
+  L_CHARGE: {
+    id: 'L_CHARGE',
+    name: 'L 型長衝（長軸推進）',
+    start: { sx: 0, sy: 0, attachDir: 'N' },
+    end:   { sx: 2, sy: 1, attachDir: 'E' },
+    slots: [
+      { id: 'S1', label: '突入緩衝', sx: 0, sy: 0, pool: 'STRAIGHT', rot: 0, role: 'first' },
+      { id: 'S2', label: '大轉折點', sx: 0, sy: 1, pool: 'CORNER',   rot: 1, role: 'mid' },
+      { id: 'S3', label: '中軸戰場', sx: 1, sy: 1, pool: 'STRAIGHT', rot: 3, role: 'mid' },
+      { id: 'S4', label: '壓軸長廊', sx: 2, sy: 1, pool: 'STRAIGHT', rot: 3, role: 'last' }
+    ]
+  },
+  DIAMOND_SPLIT: {
+    id: 'DIAMOND_SPLIT',
+    name: '雙軌分岔（菱形合流）',
+    start: { sx: 1, sy: 0, attachDir: 'N' },
+    end:   { sx: 1, sy: 1, attachDir: 'S' },
+    slots: [
+      { id: 'S1', label: '分流起點', sx: 1, sy: 0, pool: 'SPLIT',  rot: 0, role: 'first' },
+      { id: 'S2', label: '西翼上拐', sx: 0, sy: 0, pool: 'CORNER', rot: 2, role: 'mid' },
+      { id: 'S3', label: '西翼下拐', sx: 0, sy: 1, pool: 'CORNER', rot: 1, role: 'mid' },
+      { id: 'S4', label: '東翼上拐', sx: 2, sy: 0, pool: 'CORNER', rot: 3, role: 'mid' },
+      { id: 'S5', label: '東翼下拐', sx: 2, sy: 1, pool: 'CORNER', rot: 0, role: 'mid' },
+      { id: 'S6', label: '合流前庭', sx: 1, sy: 1, pool: 'MERGE',  rot: 0, role: 'last' }
+    ]
+  }
+};
+
+// Mulberry32 Deterministic PRNG
+function createRng(seed) {
+  let a = seed >>> 0;
+  return function() {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Transform a 5x5 local coordinate (x,y) by CW 90° steps
+function rotCell5(x, y, steps) {
+  let cx = x, cy = y;
+  const s = ((steps % 4) + 4) % 4;
+  for (let i = 0; i < s; i++) {
+    const nx = 4 - cy;
+    const ny = cx;
+    cx = nx; cy = ny;
+  }
+  return [cx, cy];
+}
+
+function transformChunkLocal(chunk, rotSteps) {
+  const rooms = chunk.rooms.map(r => {
+    const cells = [];
+    for (let dx = 0; dx < r.w; dx++) {
+      for (let dy = 0; dy < r.h; dy++) {
+        cells.push(rotCell5(r.x + dx, r.y + dy, rotSteps));
+      }
+    }
+    const xs = cells.map(c => c[0]);
+    const ys = cells.map(c => c[1]);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    return {
+      ...r,
+      x: minX, y: minY,
+      w: maxX - minX + 1, h: maxY - minY + 1
+    };
+  });
+  const links = chunk.links.map(([a, b]) => [
+    rotCell5(a[0], a[1], rotSteps),
+    rotCell5(b[0], b[1], rotSteps)
+  ]);
+  const ports = chunk.ports.map(p => {
+    const [nx, ny] = rotCell5(p.x, p.y, rotSteps);
+    return { x: nx, y: ny, dir: rotateDir(p.dir, rotSteps), kind: p.kind };
+  });
+  return { ...chunk, rooms, links, ports };
+}
+
+// Compute L (3x3) room world placement attached to a slot edge
+function buildAnchorRoom(id, role, sx, sy, attachDir) {
+  const bx = sx * 5, by = sy * 5;
+  let rx, ry, px, py, pdir;
+  if (attachDir === 'N') { rx = bx + 1; ry = by - 3; px = bx + 2; py = by - 1; pdir = 'S'; }
+  if (attachDir === 'S') { rx = bx + 1; ry = by + 5; px = bx + 2; py = by + 5; pdir = 'N'; }
+  if (attachDir === 'W') { rx = bx - 3; ry = by + 1; px = bx - 1; py = by + 2; pdir = 'E'; }
+  if (attachDir === 'E') { rx = bx + 5; ry = by + 1; px = bx + 5; py = by + 2; pdir = 'W'; }
+  return {
+    id, role, type: 'L', theme: 'purple',
+    x: rx, y: ry, w: 3, h: 3,
+    port: { x: px, y: py, dir: pdir, kind: 'primary' }
+  };
+}
+
+// Apply global macro rotation (0..3) and optional X-mirror to the entire assembled world
+function applyMacroTransform(level, macroRot, mirrorX) {
+  function tfPt(x, y) {
+    let tx = x, ty = y;
+    if (mirrorX) tx = -tx;
+    for (let i = 0; i < macroRot; i++) {
+      const nx = -ty;
+      const ny = tx;
+      tx = nx; ty = ny;
+    }
+    return [tx, ty];
+  }
+  function tfDir(dir) {
+    let d = mirrorX ? mirrorDirX(dir) : dir;
+    return rotateDir(d, macroRot);
+  }
+  function tfRect(x, y, w, h) {
+    const pts = [];
+    for (let dx = 0; dx < w; dx++)
+      for (let dy = 0; dy < h; dy++)
+        pts.push(tfPt(x + dx, y + dy));
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+  }
+
+  const rooms = level.rooms.map(r => ({ ...r, ...tfRect(r.x, r.y, r.w, r.h) }));
+  const safeBoxes = level.safeBoxes.map(b => ({ ...b, ...tfRect(b.x, b.y, b.w, b.h) }));
+  const links = level.links.map(([a, b]) => [tfPt(a[0], a[1]), tfPt(b[0], b[1])]);
+  const ports = level.ports.map(p => {
+    const [nx, ny] = tfPt(p.x, p.y);
+    return { ...p, x: nx, y: ny, dir: tfDir(p.dir) };
+  });
+
+  // Normalize so minX = 0, minY = 0
+  const allX = [], allY = [];
+  rooms.forEach(r => { allX.push(r.x, r.x + r.w - 1); allY.push(r.y, r.y + r.h - 1); });
+  safeBoxes.forEach(b => { allX.push(b.x, b.x + b.w - 1); allY.push(b.y, b.y + b.h - 1); });
+  const offX = -Math.min(...allX);
+  const offY = -Math.min(...allY);
+
+  rooms.forEach(r => { r.x += offX; r.y += offY; });
+  safeBoxes.forEach(b => { b.x += offX; b.y += offY; });
+  links.forEach(l => { l[0][0] += offX; l[0][1] += offY; l[1][0] += offX; l[1][1] += offY; });
+  ports.forEach(p => { p.x += offX; p.y += offY; });
+
+  return { ...level, rooms, safeBoxes, links, ports };
+}
+
+// ============================================================================
+// Assemble & Validate Level (Rules 3, 4, 5)
+// ============================================================================
+function assembleAndValidate(spine, slotAssignments, macroRot, mirrorX) {
+  const rooms = [];
+  const safeBoxes = [];
+  const links = [];
+  const ports = [];
+
+  // Start & End Anchor rooms
+  const startRoom = buildAnchorRoom('START', 'start', spine.start.sx, spine.start.sy, spine.start.attachDir);
+  const endRoom   = buildAnchorRoom('END',   'end',   spine.end.sx,   spine.end.sy,   spine.end.attachDir);
+  rooms.push(startRoom, endRoom);
+  ports.push({ ...startRoom.port, ownerSlot: 'START' });
+  ports.push({ ...endRoom.port, ownerSlot: 'END' });
+
+  // Place each slot's chunk
+  spine.slots.forEach((slot, idx) => {
+    const chunk = slotAssignments[idx];
+    const tChunk = transformChunkLocal(chunk, slot.rot);
+    const ox = slot.sx * 5, oy = slot.sy * 5;
+    safeBoxes.push({
+      slotId: slot.id, slotIndex: idx, label: slot.label, pool: slot.pool,
+      chunkId: chunk.id, chunkName: chunk.name, weight: chunk.weight, branch: chunk.branch, tag: chunk.tag,
+      x: ox, y: oy, w: 5, h: 5
+    });
+    tChunk.rooms.forEach(r => {
+      rooms.push({
+        ...r,
+        uid: `${slot.id}_${r.id}`,
+        slotId: slot.id,
+        slotIndex: idx,
+        x: ox + r.x,
+        y: oy + r.y
+      });
+    });
+    tChunk.links.forEach(([a, b]) => {
+      links.push([[ox + a[0], oy + a[1]], [ox + b[0], oy + b[1]]]);
+    });
+    tChunk.ports.forEach(p => {
+      ports.push({ x: ox + p.x, y: oy + p.y, dir: p.dir, kind: p.kind, ownerSlot: slot.id });
+    });
+  });
+
+  // Apply macro rotation & mirror
+  const level = applyMacroTransform(
+    { spineId: spine.id, spineName: spine.name, macroRot, mirrorX, rooms, safeBoxes, links, ports, slotAssignments },
+    macroRot, mirrorX
+  );
+
+  // ---------------- RULE 5: VALIDATION PIPELINE ----------------
+  // 1. Grid Occupancy & Collision Check
+  const cellToRoom = new Map();
+  let collisions = 0;
+  level.rooms.forEach((r, rIdx) => {
+    r._index = rIdx;
+    for (let dx = 0; dx < r.w; dx++) {
+      for (let dy = 0; dy < r.h; dy++) {
+        const key = `${r.x + dx},${r.y + dy}`;
+        if (cellToRoom.has(key)) collisions++;
+        cellToRoom.set(key, rIdx);
+      }
+    }
+  });
+
+  // 2. Port Pairing, Cross-Chunk Loops & Wall Capping
+  const portLookup = new Map();
+  level.ports.forEach((p, idx) => {
+    portLookup.set(`${p.x},${p.y},${p.dir}`, { ...p, idx });
+  });
+
+  const openDoors = [];   // { ax, ay, bx, by, type: 'internal'|'primary'|'loop' }
+  const cappedPorts = []; // { x, y, dir, ownerSlot }
+  const loopDoors = [];
+  const pairedKeys = new Set();
+
+  // Add all internal room-to-room links
+  level.links.forEach(([a, b]) => {
+    openDoors.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], type: 'internal' });
+  });
+
+  // Match boundary ports
+  level.ports.forEach(p => {
+    const myKey = `${p.x},${p.y},${p.dir}`;
+    if (pairedKeys.has(myKey)) return;
+    const d = DIRS[p.dir];
+    const nx = p.x + d.dx, ny = p.y + d.dy;
+    const oppKey = `${nx},${ny},${d.opp}`;
+    if (portLookup.has(oppKey)) {
+      const other = portLookup.get(oppKey);
+      pairedKeys.add(myKey);
+      pairedKeys.add(oppKey);
+      const isLoop = (p.kind === 'optional' || other.kind === 'optional');
+      const door = { ax: p.x, ay: p.y, bx: nx, by: ny, type: isLoop ? 'loop' : 'primary' };
+      openDoors.push(door);
+      if (isLoop) loopDoors.push(door);
+    } else {
+      cappedPorts.push(p);
+    }
+  });
+
+  // Build room-level graph & cell-level graph for BFS + Dead-End POI detection
+  const roomAdj = new Map();
+  level.rooms.forEach((_, idx) => roomAdj.set(idx, new Set()));
+
+  // Cell adjacency for exact 1U BFS path
+  const cellAdj = new Map();
+  function addCellEdge(k1, k2) {
+    if (!cellAdj.has(k1)) cellAdj.set(k1, []);
+    if (!cellAdj.has(k2)) cellAdj.set(k2, []);
+    cellAdj.get(k1).push(k2);
+    cellAdj.get(k2).push(k1);
+  }
+  // Inside each room, all 1U cells are mutually walkable
+  level.rooms.forEach(r => {
+    for (let dx = 0; dx < r.w; dx++) {
+      for (let dy = 0; dy < r.h; dy++) {
+        const k = `${r.x+dx},${r.y+dy}`;
+        if (dx + 1 < r.w) addCellEdge(k, `${r.x+dx+1},${r.y+dy}`);
+        if (dy + 1 < r.h) addCellEdge(k, `${r.x+dx},${r.y+dy+1}`);
+      }
+    }
+  });
+  // Across open doors
+  openDoors.forEach(d => {
+    const k1 = `${d.ax},${d.ay}`, k2 = `${d.bx},${d.by}`;
+    addCellEdge(k1, k2);
+    const r1 = cellToRoom.get(k1), r2 = cellToRoom.get(k2);
+    if (r1 !== undefined && r2 !== undefined && r1 !== r2) {
+      roomAdj.get(r1).add(r2);
+      roomAdj.get(r2).add(r1);
+    }
+  });
+
+  // 3. BFS Shortest Path from Start Center to End Center
+  const rStart = level.rooms.find(r => r.role === 'start');
+  const rEnd   = level.rooms.find(r => r.role === 'end');
+  const startCell = `${rStart.x + 1},${rStart.y + 1}`;
+  const endCell   = `${rEnd.x + 1},${rEnd.y + 1}`;
+
+  const parent = new Map([[startCell, null]]);
+  const q = [startCell];
+  let reached = false;
+  while (q.length > 0) {
+    const cur = q.shift();
+    if (cur === endCell) { reached = true; break; }
+    for (const nxt of (cellAdj.get(cur) || [])) {
+      if (!parent.has(nxt)) {
+        parent.set(nxt, cur);
+        q.push(nxt);
+      }
+    }
+  }
+  const bfsPath = [];
+  if (reached) {
+    let c = endCell;
+    while (c) {
+      const [px, py] = c.split(',').map(Number);
+      bfsPath.push([px, py]);
+      c = parent.get(c);
+    }
+    bfsPath.reverse();
+  }
+
+  // 4. Dead-End Room & POI Detection (degree == 1 in room graph, excluding start/end)
+  const poiRooms = [];
+  level.rooms.forEach((r, idx) => {
+    if (r.role === 'start' || r.role === 'end') return;
+    if ((roomAdj.get(idx)?.size || 0) === 1) {
+      poiRooms.push({
+        roomIndex: idx,
+        cx: r.x + r.w / 2,
+        cy: r.y + r.h / 2,
+        label: r.type === 'S' ? '寶箱 / 秘室' : '精英事件'
+      });
+    }
+  });
+
+  // Compute Pacing Totals
+  const totalWeight = slotAssignments.reduce((s, c) => s + c.weight, 0);
+  const totalBranch = slotAssignments.reduce((s, c) => s + c.branch, 0);
+
+  return {
+    ...level,
+    openDoors,
+    cappedPorts,
+    loopDoors,
+    bfsPath,
+    poiRooms,
+    validation: {
+      collisions,
+      reached,
+      bfsSteps: bfsPath.length > 0 ? bfsPath.length - 1 : 0,
+      loopCount: loopDoors.length,
+      capCount: cappedPorts.length,
+      poiCount: poiRooms.length,
+      totalWeight,
+      totalBranch
+    }
+  };
+}
+
+// ============================================================================
+// Rule 4 Constrained Solver (Generate Level from Seed + Settings)
+// ============================================================================
+function generateLevel(cfg) {
+  const rng = createRng(cfg.seed);
+  const spineKeys = Object.keys(SPINES);
+  const spineId = cfg.spine === 'RANDOM' ? spineKeys[Math.floor(rng() * spineKeys.length)] : cfg.spine;
+  const spine = SPINES[spineId];
+
+  const macroRot = cfg.rot === 'RANDOM' ? Math.floor(rng() * 4) : Math.floor(Number(cfg.rot) / 90);
+  const mirrorX  = cfg.mirror === 'RANDOM' ? (rng() < 0.5) : (cfg.mirror === '1');
+
+  // Scale budget cleanly when 6-slot Diamond spine is selected
+  const scale = spine.slots.length / 4;
+  const minW = Math.round(cfg.minW * scale);
+  const maxW = Math.round(cfg.maxW * scale);
+  const minB = Math.round(cfg.minB * scale);
+  const maxB = Math.round(cfg.maxB * scale);
+
+  const pools = {};
+  CHUNK_LIBRARY.forEach(c => {
+    if (!pools[c.pool]) pools[c.pool] = [];
+    pools[c.pool].push(c);
+  });
+
+  let bestCandidate = null;
+  let bestPenalty = Infinity;
+
+  for (let attempt = 0; attempt < 250; attempt++) {
+    const picks = spine.slots.map(slot => {
+      const list = pools[slot.pool];
+      return list[Math.floor(rng() * list.length)];
+    });
+
+    let penalty = 0;
+    const sumW = picks.reduce((s, c) => s + c.weight, 0);
+    const sumB = picks.reduce((s, c) => s + c.branch, 0);
+
+    if (sumW < minW) penalty += (minW - sumW) * 10;
+    if (sumW > maxW) penalty += (sumW - maxW) * 10;
+    if (sumB < minB) penalty += (minB - sumB) * 6;
+    if (sumB > maxB) penalty += (sumB - maxB) * 6;
+
+    if (cfg.antiRepeat) {
+      for (let i = 1; i < picks.length; i++) {
+        if (picks[i].weight === 3 && picks[i-1].weight === 3) penalty += 15;
+        if (picks[i].tag === 'Pacing' && picks[i-1].tag === 'Pacing') penalty += 12;
+        if (picks[i].id === picks[i-1].id) penalty += 8;
+      }
+    }
+    if (cfg.pacingGuard) {
+      const first = picks[0];
+      const last = picks[picks.length - 1];
+      if (first.weight === 3) penalty += 12;
+      if (last.weight === 1) penalty += 12;
+    }
+
+    if (penalty < bestPenalty) {
+      bestPenalty = penalty;
+      bestCandidate = picks;
+      if (penalty === 0) break;
+    }
+  }
+
+  const assembled = assembleAndValidate(spine, bestCandidate, macroRot, mirrorX);
+  assembled.budget = { minW, maxW, minB, maxB, penalty: bestPenalty };
+  assembled.seed = cfg.seed;
+  return assembled;
+}
+
+// ============================================================================
+// Canvas Renderer (3ds Max Graybox Top-Down Style + Rule Overlays)
+// ============================================================================
+const THEME_COLORS = {
+  purple:  { fill: '#a97ce8', grid: 'rgba(65,35,115,0.34)', wall: '#55328a' },
+  emerald: { fill: '#3cb978', grid: 'rgba(12,68,38,0.32)',  wall: '#145a36' },
+  blue:    { fill: '#4c8ed6', grid: 'rgba(18,48,88,0.34)',  wall: '#1c4678' },
+  teal:    { fill: '#63caa0', grid: 'rgba(18,78,56,0.28)',  wall: '#1e664b' },
+  mint:    { fill: '#a6dec4', grid: 'rgba(30,82,60,0.24)',  wall: '#2c6b50' }
+};
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let currentLevel = null;
+let selectedSlotIdx = null;
+let cam = { x: 0, y: 0, scale: 36 };
+let drag = { active: false, sx: 0, sy: 0, cx: 0, cy: 0, moved: false };
+
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  render();
+}
+
+function fitCamera() {
+  if (!currentLevel) return;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  let maxX = 1, maxY = 1;
+  currentLevel.rooms.forEach(r => {
+    maxX = Math.max(maxX, r.x + r.w);
+    maxY = Math.max(maxY, r.y + r.h);
+  });
+  currentLevel.safeBoxes.forEach(b => {
+    maxX = Math.max(maxX, b.x + b.w);
+    maxY = Math.max(maxY, b.y + b.h);
+  });
+  const pad = 90;
+  const scaleX = (rect.width - pad * 2) / maxX;
+  const scaleY = (rect.height - pad * 2) / maxY;
+  cam.scale = Math.max(18, Math.min(54, Math.min(scaleX, scaleY)));
+  cam.x = (rect.width - maxX * cam.scale) / 2;
+  cam.y = (rect.height - maxY * cam.scale) / 2;
+}
+
+function render() {
+  if (!currentLevel) return;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  ctx.clearRect(0, 0, rect.width, rect.height);
+
+  const showSubGrid = document.getElementById('chkSubGrid').checked;
+  const showSafeBox = document.getElementById('chkSafeBox').checked;
+  const showPorts   = document.getElementById('chkPorts').checked;
+  const showBfs     = document.getElementById('chkBfs').checked;
+  const showPoi     = document.getElementById('chkPoi').checked;
+
+  ctx.save();
+  ctx.translate(cam.x, cam.y);
+  const U = cam.scale;
+
+  // Build fast door edge lookup (undirected cell-to-cell)
+  const doorSet = new Set();
+  currentLevel.openDoors.forEach(d => {
+    doorSet.add(`${d.ax},${d.ay}|${d.bx},${d.by}`);
+    doorSet.add(`${d.bx},${d.by}|${d.ax},${d.ay}`);
+  });
+
+  // Background 1U subtle grid
+  if (showSubGrid) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+    ctx.lineWidth = 1;
+    const minGX = Math.floor(-cam.x / U) - 1;
+    const maxGX = Math.ceil((rect.width - cam.x) / U) + 1;
+    const minGY = Math.floor(-cam.y / U) - 1;
+    const maxGY = Math.ceil((rect.height - cam.y) / U) + 1;
+    ctx.beginPath();
+    for (let x = minGX; x <= maxGX; x++) {
+      ctx.moveTo(x * U, minGY * U); ctx.lineTo(x * U, maxGY * U);
+    }
+    for (let y = minGY; y <= maxGY; y++) {
+      ctx.moveTo(minGX * U, y * U); ctx.lineTo(maxGX * U, y * U);
+    }
+    ctx.stroke();
+  }
+
+  // Draw 5U x 5U Exclusive Safe Boxes (Rule 3)
+  if (showSafeBox) {
+    currentLevel.safeBoxes.forEach(b => {
+      const isSel = b.slotIndex === selectedSlotIdx;
+      ctx.save();
+      ctx.fillStyle = isSel ? 'rgba(94, 234, 212, 0.10)' : 'rgba(148, 163, 184, 0.04)';
+      ctx.fillRect(b.x * U, b.y * U, b.w * U, b.h * U);
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = isSel ? '#5eead4' : 'rgba(148, 163, 184, 0.32)';
+      ctx.lineWidth = isSel ? 2.2 : 1.2;
+      ctx.strokeRect(b.x * U + 1, b.y * U + 1, b.w * U - 2, b.h * U - 2);
+      ctx.setLineDash([]);
+      ctx.fillStyle = isSel ? '#5eead4' : 'rgba(203, 213, 225, 0.72)';
+      ctx.font = `600 ${Math.max(10, U * 0.28)}px "Segoe UI", "Microsoft JhengHei"`;
+      ctx.fillText(`${b.slotId} ${b.chunkId} (W:${b.weight})`, b.x * U + 6, b.y * U + Math.max(13, U * 0.36));
+      ctx.restore();
+    });
+  }
+
+  // Draw Rooms (Floor + 3x3 Sub-grid + Walls with 1/3 centered doorways)
+  currentLevel.rooms.forEach(r => {
+    const col = THEME_COLORS[r.theme] || THEME_COLORS.mint;
+    const rx = r.x * U, ry = r.y * U, rw = r.w * U, rh = r.h * U;
+
+    // Floor fill
+    ctx.fillStyle = col.fill;
+    ctx.fillRect(rx, ry, rw, rh);
+
+    // 3x3 Sub-grid inside each 1U (matching the 3ds Max viewport aesthetic!)
+    if (showSubGrid && U >= 18) {
+      ctx.strokeStyle = col.grid;
+      ctx.lineWidth = 1;
+      const sub = U / 3;
+      ctx.beginPath();
+      for (let i = 1; i < r.w * 3; i++) {
+        ctx.moveTo(rx + i * sub, ry); ctx.lineTo(rx + i * sub, ry + rh);
+      }
+      for (let j = 1; j < r.h * 3; j++) {
+        ctx.moveTo(rx, ry + j * sub); ctx.lineTo(rx + rw, ry + j * sub);
+      }
+      ctx.stroke();
+    }
+
+    // Perimeter Walls (iterate each 1U boundary segment; leave middle 1/3 open if door exists!)
+    ctx.strokeStyle = col.wall;
+    ctx.lineWidth = Math.max(2.5, U * 0.11);
+    ctx.lineCap = 'square';
+
+    function drawEdgeSegment(x1, y1, x2, y2, hasDoor) {
+      ctx.beginPath();
+      if (!hasDoor) {
+        ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+      } else {
+        // Leave exact middle 1/3 open (standard 1U centered socket)
+        const mx1 = x1 + (x2 - x1) * 0.30, my1 = y1 + (y2 - y1) * 0.30;
+        const mx2 = x1 + (x2 - x1) * 0.70, my2 = y1 + (y2 - y1) * 0.70;
+        ctx.moveTo(x1, y1); ctx.lineTo(mx1, my1);
+        ctx.moveTo(mx2, my2); ctx.lineTo(x2, y2);
+      }
+      ctx.stroke();
+    }
+
+    // Top & Bottom edges
+    for (let dx = 0; dx < r.w; dx++) {
+      const cx = r.x + dx;
+      const hasN = doorSet.has(`${cx},${r.y}|${cx},${r.y - 1}`);
+      drawEdgeSegment(cx * U, r.y * U, (cx + 1) * U, r.y * U, hasN);
+      const by = r.y + r.h - 1;
+      const hasS = doorSet.has(`${cx},${by}|${cx},${by + 1}`);
+      drawEdgeSegment(cx * U, (by + 1) * U, (cx + 1) * U, (by + 1) * U, hasS);
+    }
+    // Left & Right edges
+    for (let dy = 0; dy < r.h; dy++) {
+      const cy = r.y + dy;
+      const hasW = doorSet.has(`${r.x},${cy}|${r.x - 1},${cy}`);
+      drawEdgeSegment(r.x * U, cy * U, r.x * U, (cy + 1) * U, hasW);
+      const ex = r.x + r.w - 1;
+      const hasE = doorSet.has(`${ex},${cy}|${ex + 1},${cy}`);
+      drawEdgeSegment((ex + 1) * U, cy * U, (ex + 1) * U, (cy + 1) * U, hasE);
+    }
+
+    // Start / End Red Pyramid Markers (nod to original Image 2!)
+    if (r.role === 'start' || r.role === 'end') {
+      const cx = rx + rw / 2, cy = ry + rh / 2;
+      ctx.fillStyle = r.role === 'start' ? '#ef4444' : '#f97316';
+      ctx.beginPath();
+      ctx.arc(cx, cy, U * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = `700 ${Math.max(11, U * 0.34)}px "Segoe UI", "Microsoft JhengHei"`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(r.role === 'start' ? '起點' : '終點', cx, cy + U * 0.78);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+    }
+  });
+
+  // Draw Port Overlays: Primary, Cross-Chunk Loop (Gold), Auto Wall Caps (Red)
+  if (showPorts) {
+    currentLevel.openDoors.forEach(d => {
+      if (d.type === 'internal') return;
+      const mx = ((d.ax + d.bx + 1) / 2) * U;
+      const my = ((d.ay + d.by + 1) / 2) * U;
+      ctx.save();
+      ctx.fillStyle = d.type === 'loop' ? '#fbbf24' : '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(mx, my, Math.max(4, U * 0.16), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    currentLevel.cappedPorts.forEach(p => {
+      const d = DIRS[p.dir];
+      const mx = (p.x + 0.5 + d.dx * 0.5) * U;
+      const my = (p.y + 0.5 + d.dy * 0.5) * U;
+      ctx.save();
+      ctx.strokeStyle = '#f87171';
+      ctx.lineWidth = Math.max(3, U * 0.12);
+      const len = U * 0.24;
+      ctx.beginPath();
+      if (p.dir === 'N' || p.dir === 'S') {
+        ctx.moveTo(mx - len, my); ctx.lineTo(mx + len, my);
+      } else {
+        ctx.moveTo(mx, my - len); ctx.lineTo(mx, my + len);
+      }
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  // Draw BFS Shortest Path
+  if (showBfs && currentLevel.bfsPath.length > 1) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.lineWidth = Math.max(2.5, U * 0.1);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.setLineDash([U * 0.22, U * 0.14]);
+    ctx.beginPath();
+    currentLevel.bfsPath.forEach(([x, y], i) => {
+      const px = (x + 0.5) * U, py = (y + 0.5) * U;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Draw Dead-End POI Markers
+  if (showPoi) {
+    currentLevel.poiRooms.forEach(poi => {
+      const px = poi.cx * U, py = poi.cy * U;
+      const r = Math.max(5, U * 0.2);
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#713f12';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.strokeRect(-r, -r, r * 2, r * 2);
+      ctx.restore();
+    });
+  }
+
+  ctx.restore();
+}
+
+// ============================================================================
+// UI Binding & Inspector
+// ============================================================================
+function updateSidebar() {
+  const lv = currentLevel;
+  const v = lv.validation;
+  const b = lv.budget;
+
+  document.getElementById('hudTransform').textContent =
+    `${lv.spineName} ｜ 旋轉 ${lv.macroRot * 90}° ｜ ${lv.mirrorX ? '鏡像' : '原始'} ｜ Seed ${lv.seed}`;
+
+  document.getElementById('metWeight').textContent = `${v.totalWeight} / [${b.minW}~${b.maxW}]`;
+  document.getElementById('metBfs').textContent = `${v.bfsSteps} U`;
+  document.getElementById('metLoops').textContent = `${v.loopCount} 處`;
+  document.getElementById('metPoiCap').textContent = `${v.poiCount} / ${v.capCount}`;
+
+  const wOk = v.totalWeight >= b.minW && v.totalWeight <= b.maxW;
+  const checks = [
+    { name: '1. 整數 1U 網格零碰撞', ok: v.collisions === 0, txt: v.collisions === 0 ? 'PASS (0 重疊)' : `FAIL (${v.collisions})` },
+    { name: '2. 主線連通性（BFS）', ok: v.reached, txt: v.reached ? `PASS (${v.bfsSteps}U)` : 'FAIL (斷路)' },
+    { name: '3. 未配對側口自動封口', ok: true, txt: `已封口 ${v.capCount} 處` },
+    { name: '4. 節奏 Weight 預算', ok: wOk, txt: wOk ? 'PASS' : '手動調整後超標' },
+    { name: '5. 跨區塊戰術環路', ok: true, txt: v.loopCount > 0 ? `已打通 ${v.loopCount} 條` : '無額外環路' },
+    { name: '6. 死路末端 POI 掛載', ok: true, txt: `已標記 ${v.poiCount} 點` }
+  ];
+
+  const listEl = document.getElementById('checkList');
+  listEl.innerHTML = checks.map(c => `
+    <div class="check-item">
+      <span>${c.name}</span>
+      <span class="${c.ok ? 'pill-ok' : 'pill-warn'}">${c.txt}</span>
+    </div>
+  `).join('');
+
+  // Combination math
+  const spine = SPINES[lv.spineId];
+  let poolProd = 1;
+  spine.slots.forEach(s => {
+    poolProd *= CHUNK_LIBRARY.filter(c => c.pool === s.pool).length;
+  });
+  const totalWithTransform = poolProd * 8; // 4 rot * 2 mirror
+  document.getElementById('comboStats').innerHTML = `
+    當前骨架（<strong>${spine.name}</strong>）單一方向組合數：<strong>${poolProd.toLocaleString()}</strong> 種<br/>
+    搭配 4 向旋轉 × 鏡像：<strong>${totalWithTransform.toLocaleString()}</strong> 種<br/>
+    全 4 大骨架總空間：<strong>> 150,000+</strong> 種合法配置（相較原例圖 256 種提升逾 500 倍）。
+  `;
+
+  renderSlotInspector();
+}
+
+function renderSlotInspector() {
+  const badge = document.getElementById('slotBadge');
+  const box = document.getElementById('slotInspector');
+  if (selectedSlotIdx === null || !currentLevel.safeBoxes[selectedSlotIdx]) {
+    badge.textContent = '未選取';
+    box.innerHTML = '<div class="hint">點擊畫布中的任一 5U×5U 插槽區塊，即可查看其規格並即時替換同池其他變體，觀察跨區環路與封口牆的變化。</div>';
+    return;
+  }
+  const sb = currentLevel.safeBoxes[selectedSlotIdx];
+  badge.textContent = `${sb.slotId} (${sb.pool})`;
+  const candidates = CHUNK_LIBRARY.filter(c => c.pool === sb.pool);
+  box.innerHTML = `
+    <div><strong>${sb.label}</strong>：<code>${sb.chunkId}</code> ${sb.chunkName}</div>
+    <div class="hint">Weight: ${sb.weight} ｜ Branch: ${sb.branch} ｜ Tag: ${sb.tag}</div>
+    <div class="hint">點擊下方變體即時熱替換：</div>
+    <div class="variant-btn-grid">
+      ${candidates.map(c => `
+        <button class="variant-btn ${c.id === sb.chunkId ? 'active' : ''}" data-cid="${c.id}">
+          <strong>${c.id}</strong> (W${c.weight}/B${c.branch})<br/>${c.name}
+        </button>
+      `).join('')}
+    </div>
+  `;
+  box.querySelectorAll('.variant-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const cid = btn.getAttribute('data-cid');
+      const newChunk = CHUNK_LIBRARY.find(c => c.id === cid);
+      const nextPicks = [...currentLevel.slotAssignments];
+      nextPicks[selectedSlotIdx] = newChunk;
+      const spine = SPINES[currentLevel.spineId];
+      const rebuilt = assembleAndValidate(spine, nextPicks, currentLevel.macroRot, currentLevel.mirrorX);
+      rebuilt.budget = currentLevel.budget;
+      rebuilt.seed = currentLevel.seed;
+      currentLevel = rebuilt;
+      updateSidebar();
+      render();
+    });
+  });
+}
+
+function readConfig(newRandomSeed = false) {
+  const seedInput = document.getElementById('inpSeed');
+  let seed = parseInt(seedInput.value, 10) || 1;
+  if (newRandomSeed) {
+    seed = Math.floor(Math.random() * 900000) + 100000;
+    seedInput.value = seed;
+  }
+  return {
+    seed,
+    spine: document.getElementById('selSpine').value,
+    rot: document.getElementById('selRot').value,
+    mirror: document.getElementById('selMirror').value,
+    minW: parseInt(document.getElementById('inpMinW').value, 10) || 7,
+    maxW: parseInt(document.getElementById('inpMaxW').value, 10) || 10,
+    minB: parseInt(document.getElementById('inpMinB').value, 10) || 1,
+    maxB: parseInt(document.getElementById('inpMaxB').value, 10) || 4,
+    antiRepeat: document.getElementById('chkAntiRepeat').checked,
+    pacingGuard: document.getElementById('chkPacingGuard').checked
+  };
+}
+
+function runGenerate(newRandomSeed = false) {
+  selectedSlotIdx = null;
+  currentLevel = generateLevel(readConfig(newRandomSeed));
+  fitCamera();
+  updateSidebar();
+  render();
+}
+
+// Canvas mouse interactions (pan, zoom, click-to-inspect slot)
+canvas.addEventListener('mousedown', e => {
+  drag = { active: true, sx: e.clientX, sy: e.clientY, cx: cam.x, cy: cam.y, moved: false };
+});
+window.addEventListener('mousemove', e => {
+  if (!drag.active) return;
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+  if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+  cam.x = drag.cx + dx;
+  cam.y = drag.cy + dy;
+  render();
+});
+window.addEventListener('mouseup', e => {
+  if (!drag.active) return;
+  const wasClick = !drag.moved;
+  drag.active = false;
+  if (wasClick && currentLevel) {
+    const rect = canvas.getBoundingClientRect();
+    const wx = (e.clientX - rect.left - cam.x) / cam.scale;
+    const wy = (e.clientY - rect.top - cam.y) / cam.scale;
+    const hit = currentLevel.safeBoxes.find(b => wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h);
+    selectedSlotIdx = hit ? hit.slotIndex : null;
+    renderSlotInspector();
+    render();
+  }
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const factor = e.deltaY < 0 ? 1.12 : 0.89;
+  const newScale = Math.max(12, Math.min(90, cam.scale * factor));
+  cam.x = mx - (mx - cam.x) * (newScale / cam.scale);
+  cam.y = my - (my - cam.y) * (newScale / cam.scale);
+  cam.scale = newScale;
+  render();
+}, { passive: false });
+
+// Controls
+document.getElementById('btnGenerate').addEventListener('click', () => runGenerate(true));
+document.getElementById('btnApplySeed').addEventListener('click', () => runGenerate(false));
+document.getElementById('btnResetView').addEventListener('click', () => { fitCamera(); render(); });
+['selSpine','selRot','selMirror','inpMinW','inpMaxW','inpMinB','inpMaxB','chkAntiRepeat','chkPacingGuard']
+  .forEach(id => document.getElementById(id).addEventListener('change', () => runGenerate(false)));
+['chkSubGrid','chkSafeBox','chkPorts','chkBfs','chkPoi']
+  .forEach(id => document.getElementById(id).addEventListener('change', render));
+
+document.getElementById('btnExport').addEventListener('click', () => {
+  if (!currentLevel) return;
+  const exportData = {
+    version: '2.0',
+    seed: currentLevel.seed,
+    spine: currentLevel.spineId,
+    macroRotDeg: currentLevel.macroRot * 90,
+    mirrorX: currentLevel.mirrorX,
+    validation: currentLevel.validation,
+    slots: currentLevel.safeBoxes.map(b => ({
+      slotId: b.slotId, pool: b.pool, chunkId: b.chunkId,
+      originU: [b.x, b.y], weight: b.weight, branch: b.branch, tag: b.tag
+    })),
+    rooms: currentLevel.rooms.map(r => ({
+      id: r.uid || r.id, type: r.type, theme: r.theme,
+      x: r.x, y: r.y, w: r.w, h: r.h
+    })),
+    openDoors: currentLevel.openDoors,
+    cappedPorts: currentLevel.cappedPorts,
+    poiRooms: currentLevel.poiRooms
+  };
+  const text = JSON.stringify(exportData, null, 2);
+  if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+  const blob = new Blob([text], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `level_${currentLevel.spineId}_seed${currentLevel.seed}.json`;
+  a.click();
+  const toast = document.getElementById('toast');
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2200);
+});
+
+window.addEventListener('resize', resizeCanvas);
+runGenerate(false);
+resizeCanvas();
+</script>
+</body>
+</html>
